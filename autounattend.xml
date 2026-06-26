@@ -1,0 +1,293 @@
+<?xml version="1.0" encoding="utf-8"?>
+<unattend xmlns="urn:schemas-microsoft-com:unattend">
+
+  <!-- ─── windowsPE: disk partitioning + install source ─── -->
+  <settings pass="windowsPE">
+
+    <component name="Microsoft-Windows-International-Core-WinPE"
+               processorArchitecture="amd64"
+               publicKeyToken="31bf3856ad364e35"
+               language="neutral"
+               versionScope="nonSxS"
+               xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+      <SetupUILanguage>
+        <UILanguage>en-US</UILanguage>
+      </SetupUILanguage>
+      <InputLocale>en-US</InputLocale>
+      <SystemLocale>en-US</SystemLocale>
+      <UILanguage>en-US</UILanguage>
+      <UserLocale>en-US</UserLocale>
+    </component>
+
+    <component name="Microsoft-Windows-Setup"
+               processorArchitecture="amd64"
+               publicKeyToken="31bf3856ad364e35"
+               language="neutral"
+               versionScope="nonSxS"
+               xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+
+      <!-- Skip product key prompt — activate via KMS/MAK post-install -->
+      <UserData>
+        <AcceptEula>true</AcceptEula>
+        <FullName>IT Department</FullName>
+        <Organization>Your Organization</Organization>
+      </UserData>
+
+      <!-- Select Windows 11 Pro -->
+      <ImageInstall>
+        <OSImage>
+          <InstallTo>
+            <DiskID>0</DiskID>
+            <PartitionID>3</PartitionID>
+          </InstallTo>
+          <InstallFrom>
+            <MetaData wcm:action="add">
+              <Key>/IMAGE/NAME</Key>
+              <Value>Windows 11 Pro</Value>
+            </MetaData>
+          </InstallFrom>
+          <WillShowUI>Never</WillShowUI>
+        </OSImage>
+      </ImageInstall>
+
+      <!-- Disk 0: wipe and partition (UEFI/GPT layout) -->
+      <DiskConfiguration>
+        <Disk wcm:action="add">
+          <DiskID>0</DiskID>
+          <WillWipeDisk>true</WillWipeDisk>
+          <CreatePartitions>
+            <!-- EFI System Partition -->
+            <CreatePartition wcm:action="add">
+              <Order>1</Order>
+              <Type>EFI</Type>
+              <Size>260</Size>
+            </CreatePartition>
+            <!-- Microsoft Reserved Partition -->
+            <CreatePartition wcm:action="add">
+              <Order>2</Order>
+              <Type>MSR</Type>
+              <Size>16</Size>
+            </CreatePartition>
+            <!-- Windows OS partition — use remaining space -->
+            <CreatePartition wcm:action="add">
+              <Order>3</Order>
+              <Type>Primary</Type>
+              <Extend>true</Extend>
+            </CreatePartition>
+          </CreatePartitions>
+          <ModifyPartitions>
+            <ModifyPartition wcm:action="add">
+              <Order>1</Order>
+              <PartitionID>1</PartitionID>
+              <Label>System</Label>
+              <Format>FAT32</Format>
+            </ModifyPartition>
+            <ModifyPartition wcm:action="add">
+              <Order>2</Order>
+              <PartitionID>2</PartitionID>
+            </ModifyPartition>
+            <ModifyPartition wcm:action="add">
+              <Order>3</Order>
+              <PartitionID>3</PartitionID>
+              <Label>Windows</Label>
+              <Format>NTFS</Format>
+              <Letter>C</Letter>
+            </ModifyPartition>
+          </ModifyPartitions>
+        </Disk>
+      </DiskConfiguration>
+
+    </component>
+  </settings>
+
+  <!-- ─── specialize: machine identity, telemetry opt-out ─── -->
+  <settings pass="specialize">
+
+    <component name="Microsoft-Windows-Shell-Setup"
+               processorArchitecture="amd64"
+               publicKeyToken="31bf3856ad364e35"
+               language="neutral"
+               versionScope="nonSxS"
+               xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+      <ComputerName>*</ComputerName>
+      <TimeZone>Eastern Standard Time</TimeZone>
+      <RegisteredOrganization>Your Organization</RegisteredOrganization>
+    </component>
+
+    <component name="Microsoft-Windows-Security-SPP-UX"
+               processorArchitecture="amd64"
+               publicKeyToken="31bf3856ad364e35"
+               language="neutral"
+               versionScope="nonSxS">
+      <SkipAutoActivation>true</SkipAutoActivation>
+    </component>
+
+    <component name="Microsoft-Windows-SQMApi"
+               processorArchitecture="amd64"
+               publicKeyToken="31bf3856ad364e35"
+               language="neutral"
+               versionScope="nonSxS">
+      <!-- Disable Customer Experience Improvement Program telemetry -->
+      <CEIPEnabled>0</CEIPEnabled>
+    </component>
+
+  </settings>
+
+  <!-- ─── oobeSystem: skip all OOBE screens, apply hardening ─── -->
+  <settings pass="oobeSystem">
+
+    <component name="Microsoft-Windows-Shell-Setup"
+               processorArchitecture="amd64"
+               publicKeyToken="31bf3856ad364e35"
+               language="neutral"
+               versionScope="nonSxS"
+               xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+
+      <OOBE>
+        <HideEULAPage>true</HideEULAPage>
+        <HideLocalAccountScreen>true</HideLocalAccountScreen>
+        <HideOnlineAccountScreens>true</HideOnlineAccountScreens>
+        <HideWirelessSetupInOOBE>true</HideWirelessSetupInOOBE>
+        <ProtectYourPC>3</ProtectYourPC>
+        <SkipMachineOOBE>true</SkipMachineOOBE>
+        <SkipUserOOBE>true</SkipUserOOBE>
+        <NetworkLocation>Work</NetworkLocation>
+      </OOBE>
+
+      <!-- No local user accounts — domain join provides auth -->
+      <UserAccounts>
+        <AdministratorPassword>
+          <!-- Built-in Administrator disabled after domain join via harden script -->
+          <Value></Value>
+          <PlainText>true</PlainText>
+        </AdministratorPassword>
+      </UserAccounts>
+
+      <!-- Hardening scripts run at first logon (as SYSTEM via autologon workaround) -->
+      <FirstLogonCommands>
+
+        <!-- 1. Disable telemetry and data collection -->
+        <SynchronousCommand wcm:action="add">
+          <Order>1</Order>
+          <CommandLine>reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection" /v AllowTelemetry /t REG_DWORD /d 0 /f</CommandLine>
+          <Description>Disable telemetry</Description>
+        </SynchronousCommand>
+
+        <!-- 2. Disable Cortana -->
+        <SynchronousCommand wcm:action="add">
+          <Order>2</Order>
+          <CommandLine>reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Search" /v AllowCortana /t REG_DWORD /d 0 /f</CommandLine>
+          <Description>Disable Cortana</Description>
+        </SynchronousCommand>
+
+        <!-- 3. Disable consumer features / app suggestions -->
+        <SynchronousCommand wcm:action="add">
+          <Order>3</Order>
+          <CommandLine>reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent" /v DisableWindowsConsumerFeatures /t REG_DWORD /d 1 /f</CommandLine>
+          <Description>Disable consumer features</Description>
+        </SynchronousCommand>
+
+        <!-- 4. Disable advertising ID -->
+        <SynchronousCommand wcm:action="add">
+          <Order>4</Order>
+          <CommandLine>reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows\AdvertisingInfo" /v DisabledByGroupPolicy /t REG_DWORD /d 1 /f</CommandLine>
+          <Description>Disable advertising ID</Description>
+        </SynchronousCommand>
+
+        <!-- 5. Enable Windows Defender / real-time protection -->
+        <SynchronousCommand wcm:action="add">
+          <Order>5</Order>
+          <CommandLine>powershell.exe -NonInteractive -Command "Set-MpPreference -DisableRealtimeMonitoring $false"</CommandLine>
+          <Description>Enable Defender real-time protection</Description>
+        </SynchronousCommand>
+
+        <!-- 6. Enable firewall on all profiles -->
+        <SynchronousCommand wcm:action="add">
+          <Order>6</Order>
+          <CommandLine>netsh advfirewall set allprofiles state on</CommandLine>
+          <Description>Enable Windows Firewall</Description>
+        </SynchronousCommand>
+
+        <!-- 7. Disable SMBv1 (EternalBlue vector) -->
+        <SynchronousCommand wcm:action="add">
+          <Order>7</Order>
+          <CommandLine>powershell.exe -NonInteractive -Command "Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force"</CommandLine>
+          <Description>Disable SMBv1</Description>
+        </SynchronousCommand>
+
+        <!-- 8. Disable AutoPlay / AutoRun -->
+        <SynchronousCommand wcm:action="add">
+          <Order>8</Order>
+          <CommandLine>reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer" /v NoDriveTypeAutoRun /t REG_DWORD /d 255 /f</CommandLine>
+          <Description>Disable AutoRun</Description>
+        </SynchronousCommand>
+
+        <!-- 9. Require UAC elevation always (no auto-elevate) -->
+        <SynchronousCommand wcm:action="add">
+          <Order>9</Order>
+          <CommandLine>reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" /v ConsentPromptBehaviorAdmin /t REG_DWORD /d 2 /f</CommandLine>
+          <Description>UAC always prompt</Description>
+        </SynchronousCommand>
+
+        <!-- 10. Disable Remote Registry -->
+        <SynchronousCommand wcm:action="add">
+          <Order>10</Order>
+          <CommandLine>sc config RemoteRegistry start= disabled</CommandLine>
+          <Description>Disable Remote Registry service</Description>
+        </SynchronousCommand>
+
+        <!-- 11. Disable NetBIOS over TCP/IP via registry (all adapters) -->
+        <SynchronousCommand wcm:action="add">
+          <Order>11</Order>
+          <CommandLine>powershell.exe -NonInteractive -Command "Get-WmiObject Win32_NetworkAdapterConfiguration | Where-Object {$_.IPEnabled} | ForEach-Object {$_.SetTcpipNetbios(2)}"</CommandLine>
+          <Description>Disable NetBIOS over TCP/IP</Description>
+        </SynchronousCommand>
+
+        <!-- 12. Set Windows Update to auto-download and install -->
+        <SynchronousCommand wcm:action="add">
+          <Order>12</Order>
+          <CommandLine>reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU" /v AUOptions /t REG_DWORD /d 4 /f</CommandLine>
+          <Description>Enable automatic Windows Updates</Description>
+        </SynchronousCommand>
+
+        <!-- 13. Enable audit logon events (success + failure) -->
+        <SynchronousCommand wcm:action="add">
+          <Order>13</Order>
+          <CommandLine>auditpol /set /category:"Logon/Logoff" /success:enable /failure:enable</CommandLine>
+          <Description>Enable logon auditing</Description>
+        </SynchronousCommand>
+
+        <!-- 14. Enable audit account logon events -->
+        <SynchronousCommand wcm:action="add">
+          <Order>14</Order>
+          <CommandLine>auditpol /set /category:"Account Logon" /success:enable /failure:enable</CommandLine>
+          <Description>Enable account logon auditing</Description>
+        </SynchronousCommand>
+
+        <!-- 15. Disable Guest account -->
+        <SynchronousCommand wcm:action="add">
+          <Order>15</Order>
+          <CommandLine>net user Guest /active:no</CommandLine>
+          <Description>Disable Guest account</Description>
+        </SynchronousCommand>
+
+        <!-- 16. Disable built-in Administrator account -->
+        <SynchronousCommand wcm:action="add">
+          <Order>16</Order>
+          <CommandLine>net user Administrator /active:no</CommandLine>
+          <Description>Disable built-in Administrator</Description>
+        </SynchronousCommand>
+
+        <!-- 17. Run the full hardening PowerShell script from USB if present -->
+        <SynchronousCommand wcm:action="add">
+          <Order>17</Order>
+          <CommandLine>powershell.exe -NonInteractive -ExecutionPolicy Bypass -File "X:\harden.ps1"</CommandLine>
+          <Description>Run extended hardening script from USB (if present)</Description>
+        </SynchronousCommand>
+
+      </FirstLogonCommands>
+
+    </component>
+  </settings>
+
+</unattend>
